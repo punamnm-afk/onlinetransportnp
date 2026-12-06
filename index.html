@@ -1,1 +1,77 @@
-
+<!doctype html>
+<html lang="ne">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b5cab"><meta name="description" content="Online Transport Nepal - School Bus Live Tracking">
+<link rel="manifest" href="/manifest.json"><link rel="icon" href="/bus-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<title>Online Transport Nepal</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans Devanagari",sans-serif;color:#152238;background:#f3f7fb}*{box-sizing:border-box}body{margin:0}header{background:#0b5cab;color:white;padding:20px 16px;text-align:center}header h1{margin:6px 0;font-size:24px}header p{margin:0;opacity:.9}.wrap{max-width:760px;margin:20px auto;padding:0 14px}.panel{background:white;border-radius:18px;padding:20px;box-shadow:0 5px 22px #1232;margin-bottom:16px}.center{text-align:center}.bus{font-size:64px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}button{border:0;border-radius:12px;padding:15px 12px;font-size:17px;font-weight:700;cursor:pointer;background:#0b5cab;color:#fff}button.secondary{background:#e7f0fb;color:#0b5cab}button.offline{background:#b42318}button:disabled{opacity:.5}input{width:100%;padding:14px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;margin:8px 0 14px}label{font-weight:650}#map{height:62vh;min-height:380px;border-radius:14px;overflow:hidden}.hidden{display:none}.status{padding:10px;border-radius:10px;background:#eef6ff;margin:12px 0}.muted{color:#64748b;font-size:14px}.topline{display:flex;justify-content:space-between;align-items:center;gap:10px}.back{padding:9px 13px;font-size:14px}.buspin{font-size:30px;text-shadow:0 1px 3px #fff}.list{padding:0;list-style:none}.list li{padding:12px;border-bottom:1px solid #e2e8f0}@media(max-width:440px){.actions{grid-template-columns:1fr}#map{height:65vh}}
+</style>
+</head>
+<body>
+<header><div class="bus">🚌</div><h1>Online Transport Nepal</h1><p>School Bus Live Tracking</p></header>
+<main class="wrap">
+<section id="home" class="panel center"><h2>स्वागत छ</h2><p>School Bus Tracking सेवा</p><div class="actions"><button id="driverChoice">🚌 Driver</button><button id="parentChoice" class="secondary">👨‍👩‍👧 Parents</button></div></section>
+<section id="driver" class="panel hidden"><div class="topline"><h2>Driver Panel</h2><button class="secondary back" data-home>फर्कनुहोस्</button></div><label for="school">School Name</label><input id="school" maxlength="100" placeholder="विद्यालयको नाम लेख्नुहोस्"><div id="driverStatus" class="status">Online हुन GPS र Location अनुमति दिनुहोस्।</div><div class="actions"><button id="goOnline">🟢 Online</button><button id="goOffline" class="offline" disabled>Offline</button></div><p class="muted">Driver ले Online थिचेपछि मात्र GPS अनुमति मागिन्छ। GPS बन्द भए वा Location अपडेट रोकिए Offline हुन्छ।</p></section>
+<section id="parents" class="panel hidden"><div class="topline"><h2>School Bus Location</h2><button class="secondary back" data-home>फर्कनुहोस्</button></div><div id="parentStatus" class="status">Online School Bus हरू देखाइँदैछ।</div><div id="map"></div><ul id="busList" class="list"></ul><p class="muted">Parents पेजले तपाईंको GPS माग्दैन। नक्सामा Online बसहरू मात्र देखिन्छन्।</p></section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL="https://pcjekskwhlzhspxukyrj.supabase.co";
+const SUPABASE_KEY="sb_publishable_X0q6sVdJcf7zREdZeIcNKA_XauNC8XY";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+let watchId=null,driverId=null,lastFix=0,latest=null,staleTimer=null,map=null,markers=new Map(),channel=null,poll=null;
+function show(id){["home","driver","parents"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+$("driverChoice").onclick=()=>show("driver");
+$("parentChoice").onclick=()=>{show("parents");initMap();loadBuses();};
+document.querySelectorAll("[data-home]").forEach(b=>b.onclick=()=>show("home"));
+function status(t){$("driverStatus").textContent=t;}
+async function setOffline(){if(staleTimer){clearInterval(staleTimer);staleTimer=null;}if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}if(driverId){await db.from("bus_locations").update({is_online:false,last_seen:new Date().toISOString()}).eq("id",driverId);driverId=null;}latest=null;$("goOnline").disabled=false;$("goOffline").disabled=true;status("Offline — GPS बन्द वा Location अपडेट रोकिएको छ।");}
+$("goOnline").onclick=async()=>{
+ const school=$("school").value.trim();if(!school){status("पहिले School Name लेख्नुहोस्।");return;}
+ if(!("geolocation" in navigator)){status("यो Browser मा GPS उपलब्ध छैन।");return;}
+ $("goOnline").disabled=true;status("GPS Location अनुमति पर्खँदैछ…");
+ watchId=navigator.geolocation.watchPosition(async pos=>{
+   const now=Date.now();lastFix=now;latest={latitude:pos.coords.latitude,longitude:pos.coords.longitude};
+   if(!driverId){
+     const {data,error}=await db.from("bus_locations").insert({school_name:school,latitude:latest.latitude,longitude:latest.longitude,is_online:true,last_seen:new Date().toISOString()}).select("id").single();
+     if(error){status("Database त्रुटि: "+error.message);await setOffline();return;}
+     driverId=data.id;$("goOffline").disabled=false;status("🟢 Online — "+school);
+   }else{
+     const {error}=await db.from("bus_locations").update({latitude:latest.latitude,longitude:latest.longitude,is_online:true,last_seen:new Date().toISOString()}).eq("id",driverId);
+     if(error){status("Location update त्रुटि: "+error.message);await setOffline();}
+   }
+ },async err=>{status("GPS त्रुटि: "+err.message);await setOffline();},{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+ staleTimer=setInterval(()=>{if(driverId&&Date.now()-lastFix>3000){status("३ सेकेन्डसम्म GPS अपडेट आएन — Offline गर्दैछ…");setOffline();}},1000);
+};
+$("goOffline").onclick=setOffline;
+function initMap(){if(map)return;map=L.map("map").setView([27.7172,85.324],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);setTimeout(()=>map.invalidateSize(),150);}
+async function loadBuses(){
+ const {data,error}=await db.from("bus_locations").select("id,school_name,latitude,longitude,last_seen").eq("is_online",true).order("last_seen",{ascending:false});
+ if(error){$("parentStatus").textContent="नक्सा डेटा लोड भएन: "+error.message;return;}
+ const active=new Set((data||[]).map(x=>x.id));
+ for(const [id,m] of markers){if(!active.has(id)){map.removeLayer(m);markers.delete(id);}}
+ $("busList").innerHTML="";
+ (data||[]).forEach(bus=>{
+  const lat=Number(bus.latitude),lng=Number(bus.longitude);if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+  const label=String(bus.school_name||"School Bus");
+  let m=markers.get(bus.id);
+  if(!m){m=L.marker([lat,lng],{icon:L.divIcon({className:"buspin",html:"🚌",iconSize:[36,36],iconAnchor:[18,18]})}).addTo(map).bindPopup("");markers.set(bus.id,m);}
+  m.setLatLng([lat,lng]);m.setPopupContent("<b>"+escapeHtml(label)+"</b>");
+  const li=document.createElement("li");li.textContent="🚌 "+label;$("busList").appendChild(li);
+ });
+ $("parentStatus").textContent=(data||[]).length?("Online बस: "+data.length):"हाल कुनै School Bus Online छैन।";
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("parentChoice").addEventListener("click",()=>{
+ if(channel)return;
+ channel=db.channel("bus-live").on("postgres_changes",{event:"*",schema:"public",table:"bus_locations"},()=>loadBuses()).subscribe();
+ poll=setInterval(loadBuses,5000);
+});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+</script>
+</body></html>
