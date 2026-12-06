@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b5cab"><meta name="description" content="Online Transport Nepal - School Bus Live Tracking">
 <link rel="manifest" href="/manifest.json"><link rel="icon" href="/bus-icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <title>Online Transport Nepal</title>
 <style>
 :root{font-family:system-ui,-apple-system,"Noto Sans Devanagari",sans-serif;color:#152238;background:#f3f7fb}*{box-sizing:border-box}body{margin:0}header{background:#0b5cab;color:white;padding:20px 16px;text-align:center}header h1{margin:6px 0;font-size:24px}header p{margin:0;opacity:.9}.wrap{max-width:760px;margin:20px auto;padding:0 14px}.panel{background:white;border-radius:18px;padding:20px;box-shadow:0 5px 22px #1232;margin-bottom:16px}.center{text-align:center}.bus{font-size:64px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}button{border:0;border-radius:12px;padding:15px 12px;font-size:17px;font-weight:700;cursor:pointer;background:#0b5cab;color:#fff}button.secondary{background:#e7f0fb;color:#0b5cab}button.offline{background:#b42318}button:disabled{opacity:.5}.action-link{display:flex;align-items:center;justify-content:center;text-decoration:none;border:0;border-radius:12px;padding:15px 12px;font-size:17px;font-weight:700;background:#0b5cab;color:#fff}input{width:100%;padding:14px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;margin:8px 0 14px}label{font-weight:650}#map,#driverMap{height:62vh;min-height:380px;border-radius:14px;overflow:hidden}.hidden{display:none}.status{padding:10px;border-radius:10px;background:#eef6ff;margin:12px 0}.muted{color:#64748b;font-size:14px}.topline{display:flex;justify-content:space-between;align-items:center;gap:10px}.back{padding:9px 13px;font-size:14px}.buspin{font-size:30px;text-shadow:0 1px 3px #fff}.list{padding:0;list-style:none}.list li{padding:12px;border-bottom:1px solid #e2e8f0}@media(max-width:440px){.actions{grid-template-columns:1fr}#map{height:65vh}}
@@ -17,7 +17,7 @@
 <section id="driver" class="panel hidden"><div class="topline"><h2>Driver Panel</h2><button class="secondary back" data-home>फर्कनुहोस्</button></div><label for="school">School Name</label><input id="school" maxlength="100" placeholder="विद्यालयको नाम लेख्नुहोस्"><div id="driverStatus" class="status">GPS अनुमति दिनुहोस्। नक्सामा आफ्नो बसको स्थान देखिनेछ।</div><div id="driverMap"></div><div class="actions"><button id="goOnline">🟢 Online</button><button id="goOffline" class="offline" disabled>Offline</button></div><p class="muted">Driver ले Online थिचेपछि मात्र GPS अनुमति मागिन्छ। GPS बन्द भए वा Location अपडेट रोकिए Offline हुन्छ।</p></section>
 <section id="parents" class="panel hidden"><div class="topline"><h2>School Bus Location</h2><button class="secondary back" data-home>फर्कनुहोस्</button></div><div id="parentStatus" class="status">Online School Bus हरू देखाइँदैछ।</div><div id="map"></div><ul id="busList" class="list"></ul><p class="muted">Parents पेजले तपाईंको GPS माग्दैन। नक्सामा Online बसहरू मात्र देखिन्छन्।</p></section>
 </main>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL="https://pcjekskwhlzhspxukyrj.supabase.co";
@@ -30,11 +30,25 @@ $("driverChoice").onclick=e=>{e.preventDefault();show("driver");initDriverMap();
 $("parentChoice").onclick=()=>{show("parents");initMap();loadBuses();};
 document.querySelectorAll("[data-home]").forEach(b=>b.onclick=()=>show("home"));
 function status(t){$("driverStatus").textContent=t;}
-function initDriverMap(){if(driverMap){setTimeout(()=>driverMap.invalidateSize(),150);return;}driverMap=L.map("driverMap").setView([27.7172,85.324],13);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(driverMap);setTimeout(()=>driverMap.invalidateSize(),150);}
-function showDriverPosition(lat,lng){if(!driverMap)initDriverMap();const point=[lat,lng];if(!driverMarker){driverMarker=L.marker(point,{icon:L.divIcon({className:"buspin",html:"🚌",iconSize:[36,36],iconAnchor:[18,18]})}).addTo(driverMap).bindPopup("तपाईंको बसको स्थान");}else driverMarker.setLatLng(point);driverMap.setView(point,16);}
-function requestDriverLocation(){if(!navigator.geolocation){status("यो Browser मा GPS उपलब्ध छैन।");return;}status("GPS अनुमति पर्खँदैछ…");navigator.geolocation.getCurrentPosition(pos=>{showDriverPosition(pos.coords.latitude,pos.coords.longitude);status("GPS प्राप्त भयो। नक्सामा तपाईंको बसको स्थान देखाइएको छ। Online हुन Online थिच्नुहोस्।");},err=>{status("GPS अनुमति/Location त्रुटि: "+err.message);},{enableHighAccuracy:true,maximumAge:0,timeout:15000});}
+function initDriverMap(){
+ const el=$("driverMap");
+ if(!window.L){status("नक्सा Library लोड भएन। Internet जाँचेर पेज Refresh गर्नुहोस्।");return false;}
+ try{
+  if(driverMap){setTimeout(()=>driverMap.invalidateSize(),250);return true;}
+  driverMap=L.map(el,{zoomControl:true}).setView([27.7172,85.324],13);
+  const tiles=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"});
+  tiles.on("tileerror",()=>status("OpenStreetMap Tiles लोड भएनन्। Internet जडान जाँच गर्नुहोस्।"));
+  tiles.addTo(driverMap);
+  driverMap.on("load",()=>setTimeout(()=>driverMap.invalidateSize(),100));
+  setTimeout(()=>driverMap.invalidateSize(),250);
+  return true;
+ }catch(err){status("Driver नक्सा खोल्दा त्रुटि: "+err.message);return false;}
+}
+function showDriverPosition(lat,lng){if(!driverMap&&!initDriverMap())return;const point=[lat,lng];if(!driverMarker){driverMarker=L.marker(point,{icon:L.divIcon({className:"buspin",html:"🚌",iconSize:[36,36],iconAnchor:[18,18]})}).addTo(driverMap).bindPopup("तपाईंको बसको स्थान");}else driverMarker.setLatLng(point);driverMap.setView(point,16);}
+function requestDriverLocation(){if(!initDriverMap())return;if(!navigator.geolocation){status("यो Browser मा GPS उपलब्ध छैन।");return;}status("नक्सा तयार भयो। GPS अनुमति पर्खँदैछ…");navigator.geolocation.getCurrentPosition(pos=>{showDriverPosition(pos.coords.latitude,pos.coords.longitude);status("GPS प्राप्त भयो। नक्सामा तपाईंको बसको स्थान देखाइएको छ। Online हुन Online थिच्नुहोस्।");},err=>{status("GPS अनुमति/Location त्रुटि: "+err.message);},{enableHighAccuracy:true,maximumAge:0,timeout:15000});}
 async function setOffline(){if(staleTimer){clearInterval(staleTimer);staleTimer=null;}if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}if(driverId){await db.from("bus_locations").update({is_online:false,last_seen:new Date().toISOString()}).eq("id",driverId);driverId=null;}latest=null;$("goOnline").disabled=false;$("goOffline").disabled=true;status("Offline — GPS बन्द वा Location अपडेट रोकिएको छ।");}
 $("goOnline").onclick=async()=>{
+ if(!driverMap&&!initDriverMap())return;
  const school=$("school").value.trim();if(!school){status("पहिले School Name लेख्नुहोस्।");return;}
  if(!("geolocation" in navigator)){status("यो Browser मा GPS उपलब्ध छैन।");return;}
  $("goOnline").disabled=true;status("GPS Location अनुमति पर्खँदैछ…");
