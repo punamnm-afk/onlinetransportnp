@@ -26,7 +26,7 @@ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let watchId=null,driverId=null,lastFix=0,latest=null,staleTimer=null,map=null,markers=new Map(),channel=null,poll=null;
 function show(id){["home","driver","parents"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
-$("driverChoice").onclick=()=>show("driver");
+$("driverChoice").onclick=()=>{show("driver");window.open("https://www.google.com/maps/@?api=1&map_action=map","_blank","noopener");};
 $("parentChoice").onclick=()=>{show("parents");initMap();loadBuses();};
 document.querySelectorAll("[data-home]").forEach(b=>b.onclick=()=>show("home"));
 function status(t){$("driverStatus").textContent=t;}
