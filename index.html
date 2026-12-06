@@ -24,7 +24,7 @@ const SUPABASE_URL="https://pcjekskwhlzhspxukyrj.supabase.co";
 const SUPABASE_KEY="sb_publishable_X0q6sVdJcf7zREdZeIcNKA_XauNC8XY";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
-let watchId=null,driverId=null,lastFix=0,latest=null,staleTimer=null,map=null,markers=new Map(),channel=null,poll=null,driverMap=null,driverMarker=null;
+let watchId=null,driverId=null,lastFix=0,onlineStartedAt=0,latest=null,staleTimer=null,map=null,markers=new Map(),channel=null,poll=null,driverMap=null,driverMarker=null;
 function show(id){["home","driver","parents"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
 $("driverChoice").onclick=e=>{e.preventDefault();show("driver");initDriverMap();requestDriverLocation();};
 $("parentChoice").onclick=()=>{show("parents");initMap();loadBuses();};
@@ -46,12 +46,12 @@ function initDriverMap(){
 }
 function showDriverPosition(lat,lng){if(!driverMap&&!initDriverMap())return;const point=[lat,lng];if(!driverMarker){driverMarker=L.marker(point,{icon:L.divIcon({className:"buspin",html:"🚌",iconSize:[36,36],iconAnchor:[18,18]})}).addTo(driverMap).bindPopup("तपाईंको बसको स्थान");}else driverMarker.setLatLng(point);driverMap.setView(point,16);}
 function requestDriverLocation(){if(!initDriverMap())return;if(!navigator.geolocation){status("यो Browser मा GPS उपलब्ध छैन।");return;}status("नक्सा तयार भयो। GPS अनुमति पर्खँदैछ…");navigator.geolocation.getCurrentPosition(pos=>{showDriverPosition(pos.coords.latitude,pos.coords.longitude);status("GPS प्राप्त भयो। नक्सामा तपाईंको बसको स्थान देखाइएको छ। Online हुन Online थिच्नुहोस्।");},err=>{status("GPS अनुमति/Location त्रुटि: "+err.message);},{enableHighAccuracy:true,maximumAge:0,timeout:15000});}
-async function setOffline(){if(staleTimer){clearInterval(staleTimer);staleTimer=null;}if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}if(driverId){await db.from("bus_locations").update({is_online:false,last_seen:new Date().toISOString()}).eq("id",driverId);driverId=null;}latest=null;$("goOnline").disabled=false;$("goOffline").disabled=true;status("Offline — GPS बन्द वा Location अपडेट रोकिएको छ।");}
+async function setOffline(){if(staleTimer){clearInterval(staleTimer);staleTimer=null;}if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}if(driverId){const id=driverId;driverId=null;await db.from("bus_locations").update({is_online:false,last_seen:new Date().toISOString()}).eq("id",id);}latest=null;lastFix=0;onlineStartedAt=0;$("goOnline").disabled=false;$("goOffline").disabled=true;status("Offline — GPS अनुमति छैन वा ३० सेकेन्डसम्म Location अपडेट आएन।");}
 $("goOnline").onclick=async()=>{
  if(!driverMap&&!initDriverMap())return;
  const school=$("school").value.trim();if(!school){status("पहिले School Name लेख्नुहोस्।");return;}
  if(!("geolocation" in navigator)){status("यो Browser मा GPS उपलब्ध छैन।");return;}
- $("goOnline").disabled=true;status("GPS Location अनुमति पर्खँदैछ…");
+ $("goOnline").disabled=true;onlineStartedAt=Date.now();lastFix=0;status("GPS Location अनुमति पर्खँदैछ…");
  watchId=navigator.geolocation.watchPosition(async pos=>{
    const now=Date.now();lastFix=now;latest={latitude:pos.coords.latitude,longitude:pos.coords.longitude};showDriverPosition(latest.latitude,latest.longitude);
    if(!driverId){
@@ -62,8 +62,8 @@ $("goOnline").onclick=async()=>{
      const {error}=await db.from("bus_locations").update({latitude:latest.latitude,longitude:latest.longitude,is_online:true,last_seen:new Date().toISOString()}).eq("id",driverId);
      if(error){status("Location update त्रुटि: "+error.message);await setOffline();}
    }
- },async err=>{status("GPS त्रुटि: "+err.message);await setOffline();},{enableHighAccuracy:true,maximumAge:0,timeout:10000});
- staleTimer=setInterval(()=>{if(driverId&&Date.now()-lastFix>3000){status("३ सेकेन्डसम्म GPS अपडेट आएन — Offline गर्दैछ…");setOffline();}},1000);
+ },err=>{if(err.code===1){status("GPS अनुमति अस्वीकृत भयो: "+err.message);setOffline();}else{status("GPS सिग्नल आउन ढिलाइ भइरहेको छ; GPS निगरानी जारी छ… ("+err.message+")");}},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+ staleTimer=setInterval(()=>{const reference=lastFix||onlineStartedAt;if(watchId!==null&&reference&&Date.now()-reference>30000){status("३० सेकेन्डसम्म नयाँ GPS Location आएन — Offline गर्दैछ…");setOffline();}},1000);
 };
 $("goOffline").onclick=setOffline;
 function initMap(){if(map)return;map=L.map("map").setView([27.7172,85.324],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);setTimeout(()=>map.invalidateSize(),150);}
