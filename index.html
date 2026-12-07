@@ -68,7 +68,8 @@ $("goOnline").onclick=async()=>{
 $("goOffline").onclick=setOffline;
 function initMap(){if(map)return;map=L.map("map").setView([27.7172,85.324],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);setTimeout(()=>map.invalidateSize(),150);}
 async function loadBuses(){
- const {data,error}=await db.from("bus_locations").select("id,school_name,latitude,longitude,last_seen").eq("is_online",true).order("last_seen",{ascending:false});
+ const activeSince=new Date(Date.now()-30000).toISOString();
+ const {data,error}=await db.from("bus_locations").select("id,school_name,latitude,longitude,last_seen").eq("is_online",true).gte("last_seen",activeSince).order("last_seen",{ascending:false});
  if(error){$("parentStatus").textContent="नक्सा डेटा लोड भएन: "+error.message;return;}
  const active=new Set((data||[]).map(x=>x.id));
  for(const [id,m] of markers){if(!active.has(id)){map.removeLayer(m);markers.delete(id);}}
