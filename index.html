@@ -13,7 +13,7 @@
 <body>
 <header><div class="bus">🚌</div><h1>Online Transport Nepal</h1><p>School Bus Live Tracking</p></header>
 <main class="wrap">
-<section id="home" class="panel center"><h2>स्वागत छ</h2><p>School Bus Tracking सेवा</p><div class="actions"><a id="driverChoice" class="action-link" href="#">🚌 Driver</a><button id="parentChoice" class="secondary">👨‍👩‍👧 Parents</button></div></section>
+<section id="home" class="panel center"><h2>स्वागत छ</h2><p>School Bus Tracking सेवा</p><div class="actions"><a id="driverChoice" class="action-link" href="#">🚌 Driver</a><button id="parentChoice" class="secondary">👨‍👩‍👧 Parents</button></div><button id="installApp" style="width:100%;margin-top:12px;background:#16803c">📲 Install App</button></section>
 <section id="driver" class="panel hidden"><div class="topline"><h2>Driver Panel</h2><button class="secondary back" data-home>फर्कनुहोस्</button></div><label for="school">School Name</label><input id="school" maxlength="100" placeholder="विद्यालयको नाम लेख्नुहोस्"><div id="driverStatus" class="status">GPS अनुमति दिनुहोस्। नक्सामा आफ्नो बसको स्थान देखिनेछ।</div><div id="driverMap"></div><div class="actions"><button id="goOnline">🟢 Online</button><button id="goOffline" class="offline" disabled>Offline</button></div><p class="muted">Driver ले Online थिचेपछि मात्र GPS अनुमति मागिन्छ। GPS बन्द भए वा Location अपडेट रोकिए Offline हुन्छ।</p></section>
 <section id="parents" class="panel hidden"><div class="topline"><h2>School Bus Location</h2><button class="secondary back" data-home>फर्कनुहोस्</button></div><div id="parentStatus" class="status">Online School Bus हरू देखाइँदैछ।</div><div id="map"></div><ul id="busList" class="list"></ul><p class="muted">Parents पेजले तपाईंको GPS माग्दैन। नक्सामा Online बसहरू मात्र देखिन्छन्।</p></section>
 </main>
@@ -24,6 +24,23 @@ const SUPABASE_URL="https://pcjekskwhlzhspxukyrj.supabase.co";
 const SUPABASE_KEY="sb_publishable_X0q6sVdJcf7zREdZeIcNKA_XauNC8XY";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
+let deferredInstallPrompt=null;
+const installButton=$("installApp");
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstallPrompt=event;installButton.textContent="📲 Install App";});
+window.addEventListener("appinstalled",()=>{deferredInstallPrompt=null;installButton.textContent="App Installed";installButton.disabled=true;});
+installButton.onclick=async()=>{
+ if(deferredInstallPrompt){
+  deferredInstallPrompt.prompt();
+  const choice=await deferredInstallPrompt.userChoice;
+  if(choice.outcome==="accepted"){installButton.textContent="Installing…";}
+  deferredInstallPrompt=null;
+ }else if(window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone){
+  installButton.textContent="App पहिले नै Install भएको छ";
+  installButton.disabled=true;
+ }else{
+  alert("App Install गर्न: Chrome को ⋮ मेनु खोल्नुहोस् र ‘Install app’ वा ‘Add to Home screen’ छान्नुहोस्। iPhone मा Share बटनबाट ‘Add to Home Screen’ छान्नुहोस्।");
+ }
+};
 let watchId=null,driverId=null,lastFix=0,onlineStartedAt=0,latest=null,staleTimer=null,map=null,markers=new Map(),channel=null,poll=null,driverMap=null,driverMarker=null;
 function show(id){["home","driver","parents"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
 $("driverChoice").onclick=e=>{e.preventDefault();show("driver");initDriverMap();requestDriverLocation();};
